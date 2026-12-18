@@ -1,0 +1,60 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish (self-contained, no .NET install needed)
+        run: >
+          dotnet publish src/ActiveDisplaySwitcher/ActiveDisplaySwitcher.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o publish/self-contained
+
+      - name: Publish (small, needs .NET 8 Desktop Runtime)
+        run: >
+          dotnet publish src/ActiveDisplaySwitcher/ActiveDisplaySwitcher.csproj
+          -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true
+          -o publish/framework-dependent
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish/self-contained/ActiveDisplaySwitcher.exe -DestinationPath ActiveDisplaySwitcher-win-x64.zip
+          Compress-Archive -Path publish/framework-dependent/ActiveDisplaySwitcher.exe -DestinationPath ActiveDisplaySwitcher-win-x64-small.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ActiveDisplaySwitcher-win-x64
+          path: publish/self-contained/ActiveDisplaySwitcher.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ActiveDisplaySwitcher-win-x64-small
+          path: publish/framework-dependent/ActiveDisplaySwitcher.exe
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ActiveDisplaySwitcher-win-x64.zip
+            ActiveDisplaySwitcher-win-x64-small.zip
