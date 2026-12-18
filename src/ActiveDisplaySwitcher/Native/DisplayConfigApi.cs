@@ -164,6 +164,101 @@ public struct DISPLAYCONFIG_ADAPTER_NAME
     public string adapterDevicePath;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    public uint value; // bit0 supported, bit1 enabled, bit2 wideColorEnforced, bit3 forceDisabled
+    public uint colorEncoding;
+    public uint bitsPerColorChannel;
+}
+
+/// <summary>Windows 11 24H2+: separates HDR from SDR auto color management.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    public uint value; // bit4 highDynamicRangeSupported, bit5 highDynamicRangeUserEnabled
+    public uint colorEncoding;
+    public uint bitsPerColorChannel;
+    public uint activeColorMode; // 0 SDR, 1 WCG, 2 HDR
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    public uint value; // bit0 enableAdvancedColor
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_SET_HDR_STATE
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    public uint value; // bit0 enableHdr
+}
+
+/// <summary>Undocumented (used by Windows Settings): DPI scale relative to the recommended value.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_SOURCE_DPI_SCALE_GET
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    public int minScaleRel;
+    public int curScaleRel;
+    public int maxScaleRel;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_SOURCE_DPI_SCALE_SET
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    public int scaleRel;
+}
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+public struct DEVMODE
+{
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+    public string dmDeviceName;
+    public ushort dmSpecVersion;
+    public ushort dmDriverVersion;
+    public ushort dmSize;
+    public ushort dmDriverExtra;
+    public uint dmFields;
+    public int dmPositionX;
+    public int dmPositionY;
+    public uint dmDisplayOrientation;
+    public uint dmDisplayFixedOutput;
+    public short dmColor;
+    public short dmDuplex;
+    public short dmYResolution;
+    public short dmTTOption;
+    public short dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+    public string dmFormName;
+    public ushort dmLogPixels;
+    public uint dmBitsPerPel;
+    public uint dmPelsWidth;
+    public uint dmPelsHeight;
+    public uint dmDisplayFlags;
+    public uint dmDisplayFrequency;
+    public uint dmICMMethod;
+    public uint dmICMIntent;
+    public uint dmMediaType;
+    public uint dmDitherType;
+    public uint dmReserved1;
+    public uint dmReserved2;
+    public uint dmPanningWidth;
+    public uint dmPanningHeight;
+
+    public static DEVMODE Create() => new()
+    {
+        dmDeviceName = "",
+        dmFormName = "",
+        dmSize = (ushort)Marshal.SizeOf<DEVMODE>(),
+    };
+}
+
 public static class DisplayConfigApi
 {
     // QueryDisplayConfig flags
@@ -196,6 +291,27 @@ public static class DisplayConfigApi
     public const uint DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1;
     public const uint DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
     public const uint DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME = 4;
+    public const uint DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO = 9;
+    public const uint DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE = 10;
+    public const uint DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2 = 15;
+    public const uint DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE = 16;
+    public const uint DISPLAYCONFIG_DEVICE_INFO_GET_DPI_SCALE = unchecked((uint)-3);
+    public const uint DISPLAYCONFIG_DEVICE_INFO_SET_DPI_SCALE = unchecked((uint)-4);
+
+    // ChangeDisplaySettingsEx
+    public const int ENUM_CURRENT_SETTINGS = -1;
+    public const uint CDS_UPDATEREGISTRY = 0x00000001;
+    public const uint CDS_SET_PRIMARY = 0x00000010;
+    public const uint CDS_NORESET = 0x10000000;
+    public const int DISP_CHANGE_SUCCESSFUL = 0;
+    public const int DISP_CHANGE_RESTART = 1;
+
+    public const uint DM_POSITION = 0x00000020;
+    public const uint DM_DISPLAYORIENTATION = 0x00000080;
+    public const uint DM_BITSPERPEL = 0x00040000;
+    public const uint DM_PELSWIDTH = 0x00080000;
+    public const uint DM_PELSHEIGHT = 0x00100000;
+    public const uint DM_DISPLAYFREQUENCY = 0x00400000;
 
     public const int ERROR_SUCCESS = 0;
     public const int ERROR_INSUFFICIENT_BUFFER = 122;
@@ -228,4 +344,31 @@ public static class DisplayConfigApi
 
     [DllImport("user32.dll")]
     public static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_ADAPTER_NAME deviceName);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_SOURCE_DPI_SCALE_GET info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_HDR_STATE info);
+
+    [DllImport("user32.dll")]
+    public static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SOURCE_DPI_SCALE_SET info);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool EnumDisplaySettingsEx(string deviceName, int modeNum, ref DEVMODE devMode, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int ChangeDisplaySettingsEx(string deviceName, ref DEVMODE devMode, IntPtr hwnd, uint flags, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int ChangeDisplaySettingsEx(string? deviceName, IntPtr devMode, IntPtr hwnd, uint flags, IntPtr lParam);
 }

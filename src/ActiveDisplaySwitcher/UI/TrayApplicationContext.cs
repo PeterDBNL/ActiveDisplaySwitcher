@@ -14,6 +14,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HotkeyManager _hotkeys = new();
     private readonly NotifyIcon _tray;
     private MainForm? _mainForm;
+    private DisplaySettingsForm? _settingsForm;
 
     public event EventHandler? ProfilesChanged;
 
@@ -214,6 +215,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _mainForm.Activate();
     }
 
+    public void ShowDisplaySettings()
+    {
+        if (_settingsForm == null || _settingsForm.IsDisposed)
+        {
+            _settingsForm = new DisplaySettingsForm(this);
+            _settingsForm.FormClosed += (_, _) => _settingsForm = null;
+        }
+        _settingsForm.Show();
+        if (_settingsForm.WindowState == FormWindowState.Minimized) _settingsForm.WindowState = FormWindowState.Normal;
+        _settingsForm.Activate();
+    }
+
     private void BuildMenu()
     {
         var menu = _tray.ContextMenuStrip!;
@@ -234,6 +247,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Display settings…", null, (_, _) => ShowDisplaySettings());
         menu.Items.Add("Save current layout as new profile…", null, (_, _) => SaveCurrentAsNew(null));
         menu.Items.Add(new ToolStripMenuItem("Manage profiles…", null, (_, _) => ShowManager())
             { Font = new Font(menu.Font, FontStyle.Bold) });
@@ -265,6 +279,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _settingsForm?.Close();
         _mainForm?.Close();
         _hotkeys.Dispose();
         _tray.Visible = false;

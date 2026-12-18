@@ -91,8 +91,7 @@ internal sealed class LayoutPreview : Control
         g.FillRectangle(brush, r);
         g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
 
-        var number = string.IsNullOrEmpty(m.DisplayNumber) ? "" : m.DisplayNumber + "\n";
-        var text = $"{number}{m.Name}\n{m.Width}×{m.Height}{(m.IsPrimary ? "\nPrimary" : "")}";
+        var text = $"{m.Name}\n{m.Width}×{m.Height}{(m.IsPrimary ? "\nPrimary" : "")}";
         TextRenderer.DrawText(g, text, Font, Rectangle.Round(r), Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak |
             TextFormatFlags.EndEllipsis);

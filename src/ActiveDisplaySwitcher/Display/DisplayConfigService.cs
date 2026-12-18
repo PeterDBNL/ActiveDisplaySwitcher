@@ -14,7 +14,7 @@ public sealed record ApplyResult(bool Success, string Message, IReadOnlyList<str
 /// </summary>
 public static class DisplayConfigService
 {
-    private sealed record Config(DISPLAYCONFIG_PATH_INFO[] Paths, DISPLAYCONFIG_MODE_INFO[] Modes);
+    internal sealed record Config(DISPLAYCONFIG_PATH_INFO[] Paths, DISPLAYCONFIG_MODE_INFO[] Modes);
 
     // ---------------------------------------------------------------- capture
 
@@ -42,6 +42,9 @@ public static class DisplayConfigService
                 TargetAdapterPath = GetAdapterPath(path.targetInfo.adapterId),
                 MonitorDevicePath = target?.monitorDevicePath ?? "",
                 MonitorName = target?.monitorFriendlyDeviceName ?? "",
+                Hdr = DisplayControlService.GetHdr(path.targetInfo.adapterId, path.targetInfo.id) is { Supported: true } hdr
+                    ? hdr.Enabled : null,
+                ScalePercent = DisplayControlService.GetScale(path.sourceInfo.adapterId, path.sourceInfo.id)?.Current,
             });
         }
 
@@ -86,6 +89,9 @@ public static class DisplayConfigService
                 MonitorDevicePath = target?.monitorDevicePath ?? "",
                 GdiName = GetSourceGdiName(path.sourceInfo.adapterId, path.sourceInfo.id) ?? "",
                 RotationDegrees = path.targetInfo.rotation switch { 2 => 90, 3 => 180, 4 => 270, _ => 0 },
+                Hdr = DisplayControlService.GetHdr(path.targetInfo.adapterId, path.targetInfo.id) is { Supported: true } hdr
+                    ? hdr.Enabled : null,
+                ScalePercent = DisplayControlService.GetScale(path.sourceInfo.adapterId, path.sourceInfo.id)?.Current ?? 0,
             };
 
             var rr = path.targetInfo.refreshRate;
@@ -140,6 +146,7 @@ public static class DisplayConfigService
 
         var paths = new List<DISPLAYCONFIG_PATH_INFO>();
         var missing = new List<string>();
+        var keptSaved = new List<SavedPath>();
 
         foreach (var saved in profile.Paths)
         {
@@ -169,6 +176,7 @@ public static class DisplayConfigService
 
             path.flags |= DISPLAYCONFIG_PATH_ACTIVE;
             paths.Add(path);
+            keptSaved.Add(saved);
         }
 
         if (paths.Count == 0)
@@ -208,7 +216,10 @@ public static class DisplayConfigService
         int rc = SetDisplayConfig((uint)pathArray.Length, pathArray, (uint)modeArray.Length, modeArray,
             baseFlags | SDC_ALLOW_CHANGES);
         if (rc == ERROR_SUCCESS)
-            return new ApplyResult(true, Summary(profile, missing, exact: true), missing);
+        {
+            var problems = ApplyColorAndScale(keptSaved, pathArray);
+            return new ApplyResult(true, Summary(profile, missing, problems, exact: true), missing);
+        }
 
         // Fallback: let Windows pick modes and positions itself, but still enable exactly
         // the requested set of monitors.
@@ -221,24 +232,48 @@ public static class DisplayConfigService
         int rc2 = SetDisplayConfig((uint)loosePaths.Length, loosePaths, 0, null,
             baseFlags | SDC_ALLOW_CHANGES);
         if (rc2 == ERROR_SUCCESS)
-            return new ApplyResult(true, Summary(profile, missing, exact: false), missing);
+        {
+            var problems = ApplyColorAndScale(keptSaved, loosePaths);
+            return new ApplyResult(true, Summary(profile, missing, problems, exact: false), missing);
+        }
 
         return new ApplyResult(false,
             $"Windows refused the display configuration: {new Win32Exception(rc).Message} (code {rc}).",
             missing);
     }
 
-    private static string Summary(DisplayProfile profile, List<string> missing, bool exact)
+    /// <summary>Restores HDR on/off and scaling saved in the profile (newer profiles only).</summary>
+    private static List<string> ApplyColorAndScale(List<SavedPath> saved, DISPLAYCONFIG_PATH_INFO[] applied)
+    {
+        var problems = new List<string>();
+        for (int i = 0; i < saved.Count && i < applied.Length; i++)
+        {
+            var s = saved[i];
+            var p = applied[i];
+            if (s.Hdr is bool hdr &&
+                DisplayControlService.GetHdr(p.targetInfo.adapterId, p.targetInfo.id) is { Supported: true } now &&
+                now.Enabled != hdr &&
+                !DisplayControlService.SetHdr(p.targetInfo.adapterId, p.targetInfo.id, hdr))
+                problems.Add($"HDR on {s.MonitorName}");
+            if (s.ScalePercent is int scale && scale > 0 &&
+                !DisplayControlService.SetScale(p.sourceInfo.adapterId, p.sourceInfo.id, scale))
+                problems.Add($"scaling on {s.MonitorName}");
+        }
+        return problems;
+    }
+
+    private static string Summary(DisplayProfile profile, List<string> missing, List<string> problems, bool exact)
     {
         var msg = $"Switched to \"{profile.Name}\".";
         if (!exact) msg += " Windows chose the resolution/positions itself because the saved ones could not be applied.";
         if (missing.Count > 0) msg += " Not connected: " + string.Join(", ", missing) + ".";
+        if (problems.Count > 0) msg += " Could not restore " + string.Join(", ", problems) + ".";
         return msg;
     }
 
     // ---------------------------------------------------------------- helpers
 
-    private static Config Query(uint flags)
+    internal static Config Query(uint flags)
     {
         for (int attempt = 0; attempt < 5; attempt++)
         {
@@ -264,7 +299,7 @@ public static class DisplayConfigService
         if (!string.IsNullOrEmpty(path)) map.TryAdd(path, luid);
     }
 
-    private static string GetAdapterPath(LUID adapterId)
+    internal static string GetAdapterPath(LUID adapterId)
     {
         var info = new DISPLAYCONFIG_ADAPTER_NAME();
         info.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME;
@@ -273,7 +308,7 @@ public static class DisplayConfigService
         return DisplayConfigGetDeviceInfo(ref info) == ERROR_SUCCESS ? info.adapterDevicePath ?? "" : "";
     }
 
-    private static DISPLAYCONFIG_TARGET_DEVICE_NAME? GetTargetName(LUID adapterId, uint targetId)
+    internal static DISPLAYCONFIG_TARGET_DEVICE_NAME? GetTargetName(LUID adapterId, uint targetId)
     {
         var info = new DISPLAYCONFIG_TARGET_DEVICE_NAME();
         info.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
@@ -283,7 +318,7 @@ public static class DisplayConfigService
         return DisplayConfigGetDeviceInfo(ref info) == ERROR_SUCCESS ? info : null;
     }
 
-    private static string? GetSourceGdiName(LUID adapterId, uint sourceId)
+    internal static string? GetSourceGdiName(LUID adapterId, uint sourceId)
     {
         var info = new DISPLAYCONFIG_SOURCE_DEVICE_NAME();
         info.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;

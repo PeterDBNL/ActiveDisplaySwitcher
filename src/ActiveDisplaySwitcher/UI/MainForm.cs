@@ -63,6 +63,9 @@ internal sealed class MainForm : Form
         _btnDown.Click += (_, _) => { if (Selected is { } p) { _app.Move(p, +1, this); Select(p); } };
         _btnDelete.Click += (_, _) => { if (Selected is { } p) _app.Delete(p, this); };
 
+        var btnSettings = MakeButton("Display se&ttings…");
+        btnSettings.Click += (_, _) => _app.ShowDisplaySettings();
+
         var btnCurrent = MakeButton("Show &current layout");
         btnCurrent.Click += (_, _) => { _list.SelectedItems.Clear(); UpdateSelection(); };
 
@@ -73,14 +76,14 @@ internal sealed class MainForm : Form
         };
         buttons.Controls.AddRange(new Control[]
         {
-            btnNew, Spacer(), _btnApply, _btnUpdate, _btnEdit, _btnUp, _btnDown, _btnDelete, Spacer(), btnCurrent,
+            btnNew, Spacer(), _btnApply, _btnUpdate, _btnEdit, _btnUp, _btnDown, _btnDelete, Spacer(), btnSettings, btnCurrent,
         });
 
         var help = new Label
         {
             AutoSize = true, Dock = DockStyle.Fill, ForeColor = SystemColors.GrayText,
-            Text = "How to use: arrange your monitors in Windows Settings › System › Display (turn displays on or off with " +
-                   "\"Disconnect this display\", drag them into position), then click \"Save current layout\" and give it " +
+            Text = "How to use: set up your displays in \"Display settings…\" (turn displays on or off, drag them into " +
+                   "position, choose the main display, resolution, HDR…), then click \"Save current layout\" and give it " +
                    "a hotkey. Repeat for each layout you want. The app keeps running in the notification area; " +
                    "closing this window does not stop the hotkeys.",
             Padding = new Padding(0, 0, 0, 6),
@@ -119,13 +122,23 @@ internal sealed class MainForm : Form
         Controls.Add(layout);
 
         _app.ProfilesChanged += OnProfilesChanged;
-        FormClosed += (_, _) => _app.ProfilesChanged -= OnProfilesChanged;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
+        FormClosed += (_, _) =>
+        {
+            _app.ProfilesChanged -= OnProfilesChanged;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
+        };
 
         RefreshList();
     }
 
     private DisplayProfile? Selected =>
         _list.SelectedItems.Count == 1 ? _list.SelectedItems[0].Tag as DisplayProfile : null;
+
+    private void OnDisplaysChanged(object? sender, EventArgs e)
+    {
+        if (!IsDisposed) BeginInvoke(UpdateSelection);
+    }
 
     private void OnProfilesChanged(object? sender, EventArgs e)
     {

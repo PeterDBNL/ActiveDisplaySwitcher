@@ -39,6 +39,10 @@ public sealed class SavedPath
     /// <summary>Stable device path of the monitor (survives reboots and port changes).</summary>
     public string MonitorDevicePath { get; set; } = "";
     public string MonitorName { get; set; } = "";
+    /// <summary>HDR state; null when the monitor doesn't support HDR.</summary>
+    public bool? Hdr { get; set; }
+    /// <summary>Windows scaling in percent (e.g. 150); null if unknown.</summary>
+    public int? ScalePercent { get; set; }
 }
 
 public sealed class SavedMode
@@ -61,6 +65,8 @@ public sealed class MonitorInfo
     public int RotationDegrees { get; set; }
     public bool IsPrimary { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool? Hdr { get; set; }
+    public int ScalePercent { get; set; }
 
     [JsonIgnore]
     public string DisplayNumber
@@ -85,6 +91,8 @@ public sealed class MonitorInfo
     public string LongLabel => IsActive
         ? $"{Name}: {Width}x{Height} @ {RefreshRate:0.##} Hz at ({X}, {Y})" +
           (RotationDegrees != 0 ? $", rotated {RotationDegrees}°" : "") +
+          (ScalePercent > 0 ? $", {ScalePercent}% scaling" : "") +
+          (Hdr == true ? ", HDR" : "") +
           (IsPrimary ? ", primary" : "")
         : $"{Name}: off";
 }
