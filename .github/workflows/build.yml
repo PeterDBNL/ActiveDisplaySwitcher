@@ -8,11 +8,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write   # create GitHub Releases
+  actions: read     # let SignPath download the unsigned build artifact
 
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # Code signing switches on automatically for release tags once this secret exists.
+      # See docs/code-signing.md.
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,30 +31,73 @@ jobs:
           -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          -o publish/self-contained
+          -o publish/unsigned/self-contained
 
       - name: Publish (small, needs .NET 8 Desktop Runtime)
         run: >
           dotnet publish src/ActiveDisplaySwitcher/ActiveDisplaySwitcher.csproj
           -c Release -r win-x64 --self-contained false
           -p:PublishSingleFile=true
-          -o publish/framework-dependent
+          -o publish/unsigned/small
+
+      - name: Decide whether to sign
+        id: sign
+        shell: pwsh
+        run: |
+          $sign = '${{ startsWith(github.ref, 'refs/tags/v') }}' -eq 'true' -and $env:SIGNPATH_API_TOKEN
+          "enabled=$($sign.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($sign) { "Release build: signing with SignPath." } else { "Not signing (only release tags are signed, and only when SIGNPATH_API_TOKEN is set)." }
+
+      - name: Upload unsigned build for signing
+        id: upload-unsigned
+        if: steps.sign.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: publish/unsigned
+
+      - name: Sign with SignPath
+        if: steps.sign.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'ActiveDisplaySwitcher' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: publish/signed
+
+      - name: Check signatures
+        if: steps.sign.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          foreach ($exe in Get-ChildItem publish/signed -Recurse -Filter *.exe) {
+            $sig = Get-AuthenticodeSignature $exe.FullName
+            "$($exe.FullName): $($sig.Status) - $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { throw "$($exe.Name) is not validly signed" }
+          }
 
       - name: Package
         shell: pwsh
         run: |
-          Compress-Archive -Path publish/self-contained/ActiveDisplaySwitcher.exe -DestinationPath ActiveDisplaySwitcher-win-x64.zip
-          Compress-Archive -Path publish/framework-dependent/ActiveDisplaySwitcher.exe -DestinationPath ActiveDisplaySwitcher-win-x64-small.zip
+          $dir = if ('${{ steps.sign.outputs.enabled }}' -eq 'true') { 'publish/signed' } else { 'publish/unsigned' }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "$dir/self-contained/ActiveDisplaySwitcher.exe" out/ActiveDisplaySwitcher.exe
+          Compress-Archive -Path out/ActiveDisplaySwitcher.exe -DestinationPath ActiveDisplaySwitcher-win-x64.zip
+          New-Item -ItemType Directory -Force out-small | Out-Null
+          Copy-Item "$dir/small/ActiveDisplaySwitcher.exe" out-small/ActiveDisplaySwitcher.exe
+          Compress-Archive -Path out-small/ActiveDisplaySwitcher.exe -DestinationPath ActiveDisplaySwitcher-win-x64-small.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: ActiveDisplaySwitcher-win-x64
-          path: publish/self-contained/ActiveDisplaySwitcher.exe
+          path: out/ActiveDisplaySwitcher.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: ActiveDisplaySwitcher-win-x64-small
-          path: publish/framework-dependent/ActiveDisplaySwitcher.exe
+          path: out-small/ActiveDisplaySwitcher.exe
 
       - name: Create release
         if: startsWith(github.ref, 'refs/tags/v')
