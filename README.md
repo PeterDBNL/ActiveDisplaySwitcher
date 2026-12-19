@@ -30,6 +30,8 @@ at the same resolutions, with HDR and scaling the way you left them.
 - [How it works](#how-it-works)
 - [Building from source](#building-from-source)
 - [Reporting problems](#reporting-problems)
+- [Code signing policy](#code-signing-policy)
+- [License](#license)
 
 ---
 
@@ -77,8 +79,10 @@ at the same resolutions, with HDR and scaling the way you left them.
 2. Unzip it and put `ActiveDisplaySwitcher.exe` wherever you like, for example `C:\Tools\ActiveDisplaySwitcher\`.
 3. Double-click it to start.
 
-The `.exe` isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"* the first time.
-Click **More info → Run anyway**. You only have to do this once.
+Windows SmartScreen may say *"Windows protected your PC"* the first time. Click **More info → Run anyway**. You only
+have to do this once. Code signing through the SignPath Foundation is being set up (see [Code signing policy](#code-signing-policy));
+until a release is signed, its `.exe` shows *Unknown publisher*. Even signed apps can show this warning for a while,
+until Windows has seen enough people run them.
 
 **Latest development build:** every push is also built on GitHub Actions. Open the [**Actions**](../../actions) tab, pick the
 latest successful **Build** run, and download an artifact from the bottom of the page. You need to be signed in to GitHub to download artifacts.
@@ -324,7 +328,7 @@ anything that couldn't be restored.
 Wait 15 seconds without clicking anything. The previous settings come back automatically.
 
 **Windows says "Windows protected your PC".**
-Click **More info → Run anyway**. The `.exe` isn't code-signed.
+Click **More info → Run anyway**. Windows shows this for new apps it hasn't seen many people run yet, signed or not.
 
 **I can't find the tray icon.**
 Click the **^** arrow next to the clock. To keep the icon visible, drag it onto the taskbar, or turn it on in
@@ -340,8 +344,8 @@ There's no installer, so there's nothing else to remove.
 
 ## Privacy
 
-The app doesn't connect to the internet, has no telemetry, and doesn't collect anything. Everything stays in
-`profiles.json` on your PC.
+This program will not transfer any information to other networked systems. It doesn't connect to the internet, has no
+telemetry, and doesn't collect anything. Everything stays in `profiles.json` on your PC.
 
 ## How it works
 
@@ -390,7 +394,8 @@ dotnet publish src/ActiveDisplaySwitcher/ActiveDisplaySwitcher.csproj -c Release
 ```
 
 **Releases.** `.github/workflows/build.yml` builds both versions on every push and pull request. Pushing a tag that starts
-with `v` (for example `v1.0.0`) also creates a GitHub Release with both zips attached.
+with `v` (for example `v1.0.0`) also creates a GitHub Release with both zips attached. Release builds are code-signed
+through SignPath once it's set up; see [`docs/code-signing.md`](docs/code-signing.md).
 
 **Code layout** (`src/ActiveDisplaySwitcher`):
 
@@ -416,3 +421,22 @@ Please [open an issue](../../issues) and include:
 - what you did, what you expected, and the exact message the app showed.
 
 To help with profile problems, you can attach your `profiles.json`. It contains monitor model names and hardware IDs, but nothing personal.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Committers and reviewers:** [PeterDBNL](https://github.com/PeterDBNL)
+- **Approvers:** [PeterDBNL](https://github.com/PeterDBNL)
+
+Only release builds are signed. They are built from this repository's source code by GitHub Actions
+([`.github/workflows/build.yml`](.github/workflows/build.yml)) and sent to SignPath for signing; nothing is signed
+from a developer's own PC. Every signing request is for a tagged release (`v…`) on `main`, and is approved by an approver
+listed above. Signing only starts once the SignPath Foundation has accepted the project; until then, releases are unsigned.
+
+See also [Privacy](#privacy).
+
+## License
+
+[MIT](LICENSE). You may use, copy, change and share this software, including commercially, as long as you keep the
+copyright notice. It comes with no warranty.
